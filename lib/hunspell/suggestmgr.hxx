@@ -113,6 +113,8 @@ class SuggestMgr {
 
  public:
   SuggestMgr(const std::string& tryme, unsigned int maxn, AffixMgr* aptr);
+  // vowels of the frequency file, for the vowel-shift stage
+  void set_vowels(const std::vector<unsigned short>& vowels);
   SuggestMgr(const SuggestMgr&) = delete;
   SuggestMgr& operator=(const SuggestMgr&) = delete;
   ~SuggestMgr();
@@ -161,6 +163,9 @@ class SuggestMgr {
 
   int mapchars(std::vector<std::string>&, const std::string&, int, int&);
   int cmapchars(std::vector<std::string>&, const std::string&, int, int&, bool);
+  int vowelshift_utf(std::vector<std::string>&, const std::vector<w_char>&, int, int&);
+  bool is_tvowel(unsigned short c) const;
+  std::vector<unsigned short> tvowels;
   int map_related(const std::string&,
                   std::string&,
                   size_t,

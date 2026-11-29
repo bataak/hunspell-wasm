@@ -27,7 +27,8 @@
  *
  * The frequency file is plain UTF-8 text:
  *     # comment
- *     VOWELS аэоөуүиыеёюя      (characters treated as vowels)
+ *     VOWELS аэоөуүиыеёюя      (characters treated as vowels; also turns on
+ *                               the vowel-shift suggestion stage)
  *     LAMBDA 0.5               (optional, default 0.5)
  *     CAP 4                    (optional: log(f+1) is capped at this value,
  *                               so frequency cannot outweigh a whole edit)
@@ -61,6 +62,7 @@ class FreqRank {
   // Load a frequency file; returns the number of entries (0 on failure).
   size_t load(const char* path);
   bool loaded() const { return !offsets.empty(); }
+  const std::vector<unsigned short>& vowel_set() const { return vowels; }
   // Reorder slst for the misspelled word (UTF-8 dictionaries only).
   void rank(const std::string& word, std::vector<std::string>& slst, int langnum,
             const std::vector<replentry>* reptable = NULL) const;
