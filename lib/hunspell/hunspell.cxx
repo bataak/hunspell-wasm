@@ -1052,7 +1052,10 @@ std::vector<std::string> HunspellImpl::suggest(const std::string& word) {
 }
 
 size_t HunspellImpl::load_freq(const char* fpath) {
-  return freqrank.load(fpath);
+  size_t n = freqrank.load(fpath);
+  if (n && pSMgr)
+    pSMgr->set_vowels(freqrank.vowel_set());
+  return n;
 }
 
 std::vector<std::string> HunspellImpl::suggest_internal(const std::string& word,

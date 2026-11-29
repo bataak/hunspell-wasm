@@ -74,6 +74,7 @@
 #include <cstdio>
 #include <cctype>
 #include <ctime>
+#include <algorithm>
 #include <unordered_set>
 
 #include "suggestmgr.hxx"
@@ -254,6 +255,11 @@ bool SuggestMgr::suggest(std::vector<std::string>& slst,
     // this early because the later stages often use up the time limit
     if ((slst.size() < maxSug) && (!cpdsuggest || (slst.size() < oldSug + maxcpdsugs)))
       cmapchars(slst, word, cpdsuggest, info, true);
+
+    // a vowel both lengthened (or shortened) and moved: another two-edit
+    // guess, so it does not count as a good suggestion either
+    if ((slst.size() < maxSug) && !cpdsuggest && utf8)
+      vowelshift_utf(slst, word_utf, cpdsuggest, info);
 
     // perhaps we made a typical fault of spelling
     if ((slst.size() < maxSug) && (!cpdsuggest || (slst.size() < oldSug + maxcpdsugs))) {
@@ -531,6 +537,59 @@ int SuggestMgr::cmapchars(std::vector<std::string>& wlst,
     if (!tried.insert(cands[i].word).second)
       continue;  // duplicate candidate
     testsug(wlst, cands[i].word, cpdsuggest, &timer, &timelimit, info);
+    if (!timer)
+      break;
+  }
+  return wlst.size();
+}
+
+void SuggestMgr::set_vowels(const std::vector<unsigned short>& vowels) {
+  tvowels = vowels;
+}
+
+bool SuggestMgr::is_tvowel(unsigned short c) const {
+  return std::binary_search(tvowels.begin(), tvowels.end(), c);
+}
+
+// a lengthened or shortened vowel plus a vowel moved across the consonant
+// next to it (e.g. цүцэг- for цүүцгэ-)
+int SuggestMgr::vowelshift_utf(std::vector<std::string>& wlst,
+                               const std::vector<w_char>& word,
+                               int cpdsuggest,
+                               int& info) {
+  if (tvowels.empty() || word.size() < 3)
+    return wlst.size();
+  std::vector<std::vector<w_char> > lengths;
+  for (size_t i = 0; i < word.size(); ++i) {
+    if (!is_tvowel(word[i]))
+      continue;
+    std::vector<w_char> v = word;
+    if (i + 1 < word.size() && word[i + 1] == word[i])
+      v.erase(v.begin() + i);
+    else if (i == 0 || !(word[i - 1] == word[i]))
+      v.insert(v.begin() + i, word[i]);
+    else
+      continue;
+    lengths.push_back(v);
+  }
+  std::vector<std::string> cands;
+  std::string out;
+  for (std::vector<w_char>& v : lengths)
+    for (size_t j = 0; j + 1 < v.size(); ++j) {
+      if (is_tvowel(v[j]) == is_tvowel(v[j + 1]))
+        continue;
+      std::swap(v[j], v[j + 1]);
+      u16_u8(out, v);
+      cands.push_back(out);
+      std::swap(v[j], v[j + 1]);
+    }
+  clock_t timelimit = clock();
+  int timer = MINTIMER;
+  std::unordered_set<std::string> tried;
+  for (size_t i = 0; i < cands.size() && wlst.size() < maxSug; ++i) {
+    if (!tried.insert(cands[i]).second)
+      continue;  // duplicate candidate
+    testsug(wlst, cands[i], cpdsuggest, &timer, &timelimit, info);
     if (!timer)
       break;
   }
