@@ -3661,6 +3661,48 @@ struct hentry* AffixMgr::lookup(const char* word, size_t len) {
   for (size_t i = 0; i < alldic.size() && !he; ++i) {
     he = alldic[i]->lookup(word, len);
   }
+  if (!he && capfallback && len > 0)
+    he = lookup_initcap(word, len);
+  return he;
+}
+
+struct hentry* AffixMgr::lookup_initcap(const char* word, size_t len) {
+  const unsigned char* w = (const unsigned char*)word;
+  unsigned short c;
+  size_t n;
+  if (w[0] < 0x80) {
+    c = w[0];
+    n = 1;
+  } else if ((w[0] & 0xE0) == 0xC0 && len >= 2) {
+    c = ((w[0] & 0x1F) << 6) | (w[1] & 0x3F);
+    n = 2;
+  } else if ((w[0] & 0xF0) == 0xE0 && len >= 3) {
+    c = ((w[0] & 0x0F) << 12) | ((w[1] & 0x3F) << 6) | (w[2] & 0x3F);
+    n = 3;
+  } else {
+    return NULL;
+  }
+  unsigned short u = unicodetoupper(c, langnum);
+  if (u == c)
+    return NULL;
+  capword.clear();
+  if (u < 0x80) {
+    capword.push_back((char)u);
+  } else if (u < 0x800) {
+    capword.push_back((char)(0xC0 | (u >> 6)));
+    capword.push_back((char)(0x80 | (u & 0x3F)));
+  } else {
+    capword.push_back((char)(0xE0 | (u >> 12)));
+    capword.push_back((char)(0x80 | ((u >> 6) & 0x3F)));
+    capword.push_back((char)(0x80 | (u & 0x3F)));
+  }
+  capword.append(word + n, len - n);
+  struct hentry* he = NULL;
+  for (size_t i = 0; i < alldic.size() && !he; ++i) {
+    he = alldic[i]->lookup(capword.c_str(), capword.size());
+  }
+  if (he)
+    capfallback_hit = true;
   return he;
 }
 

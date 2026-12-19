@@ -1127,7 +1127,9 @@ std::vector<std::string> HunspellImpl::suggest_internal(const std::string& word,
 
   switch (captype) {
     case NOCAP: {
+      pSMgr->set_capretry(true);
       good |= pSMgr->suggest(slst, scw, &onlycmpdsug);
+      pSMgr->set_capretry(false);
       if (clock() > timelimit + TIMELIMIT_GLOBAL)
           return slst;
       if (abbv) {

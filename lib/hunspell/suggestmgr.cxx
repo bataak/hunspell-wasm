@@ -171,7 +171,29 @@ void SuggestMgr::testsug(std::vector<std::string>& wlst,
   const int cwrd = std::find(wlst.begin(), wlst.end(), candidate) != wlst.end() ? 0 : 1;
   
   if (cwrd) {
-    if (int result = checkword(candidate, cpdsuggest, timer, timelimit)) {
+    const bool retry = capretry && cpdsuggest == 0;
+    if (retry) {
+      pAMgr->capfallback = true;
+      pAMgr->capfallback_hit = false;
+    }
+    int result = checkword(candidate, cpdsuggest, timer, timelimit);
+    if (retry)
+      pAMgr->capfallback = false;
+    if (result && retry && pAMgr->capfallback_hit &&
+        !checkword(candidate, cpdsuggest, NULL, NULL)) {
+      std::vector<w_char> u;
+      u8_u16(u, candidate);
+      mkinitcap_utf(u, langnum);
+      std::string cap;
+      u16_u8(cap, u);
+      result = std::find(wlst.begin(), wlst.end(), cap) == wlst.end()
+                   ? checkword(cap, cpdsuggest, NULL, NULL)
+                   : 0;
+      if (result)
+        wlst.push_back(cap);
+      return;
+    }
+    if (result) {
       // compound word in the dictionary
       if (cpdsuggest == 0 && result >= 2)
           info |= SPELL_COMPOUND;
