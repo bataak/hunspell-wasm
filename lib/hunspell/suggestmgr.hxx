@@ -110,11 +110,15 @@ class SuggestMgr {
   int maxngramsugs;
   int maxcpdsugs;
   int complexprefixes;
+  bool capretry = false;
 
  public:
   SuggestMgr(const std::string& tryme, unsigned int maxn, AffixMgr* aptr);
   // vowels of the frequency file, for the vowel-shift stage
   void set_vowels(const std::vector<unsigned short>& vowels);
+  // a lowercase word: also accept candidates of capitalized-only roots,
+  // suggested with an initial capital (цельсын -> Цельсийн)
+  void set_capretry(bool on) { capretry = on && utf8; }
   SuggestMgr(const SuggestMgr&) = delete;
   SuggestMgr& operator=(const SuggestMgr&) = delete;
   ~SuggestMgr();

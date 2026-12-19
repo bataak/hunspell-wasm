@@ -302,6 +302,10 @@ class AffixMgr {
                        const std::string& root_word);
 
   struct hentry* lookup(const char* word, size_t len);
+  // while set, a root missing in lowercase is also looked up with an
+  // initial capital (proper nouns); capfallback_hit records that it matched
+  bool capfallback = false;
+  bool capfallback_hit = false;
   const std::vector<replentry>& get_reptable() const;
   RepList* get_iconvtable() const;
   RepList* get_oconvtable() const;
@@ -346,6 +350,8 @@ class AffixMgr {
   int get_fullstrip() const;
 
  private:
+  std::string capword;
+  struct hentry* lookup_initcap(const char* word, size_t len);
   int parse_file(const char* affpath, const char* key);
   bool parse_flag(const std::string& line, unsigned short* out, FileMgr* af);
   bool parse_num(const std::string& line, int* out, FileMgr* af);
