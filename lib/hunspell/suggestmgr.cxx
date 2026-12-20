@@ -165,7 +165,7 @@ void SuggestMgr::testsug(std::vector<std::string>& wlst,
                         int* timer,
                         clock_t* timelimit,
                         int& info) {
-  if (wlst.size() == maxSug)
+  if (full(wlst))
     return;
 
   const int cwrd = std::find(wlst.begin(), wlst.end(), candidate) != wlst.end() ? 0 : 1;
@@ -186,11 +186,12 @@ void SuggestMgr::testsug(std::vector<std::string>& wlst,
       mkinitcap_utf(u, langnum);
       std::string cap;
       u16_u8(cap, u);
-      result = std::find(wlst.begin(), wlst.end(), cap) == wlst.end()
-                   ? checkword(cap, cpdsuggest, NULL, NULL)
-                   : 0;
-      if (result)
+      if (capsugs.size() < maxSug &&
+          std::find(wlst.begin(), wlst.end(), cap) == wlst.end() &&
+          checkword(cap, cpdsuggest, NULL, NULL)) {
         wlst.push_back(cap);
+        capsugs.push_back(cap);
+      }
       return;
     }
     if (result) {
@@ -200,6 +201,24 @@ void SuggestMgr::testsug(std::vector<std::string>& wlst,
       wlst.push_back(candidate);
     }
   }
+}
+
+size_t SuggestMgr::held(const std::vector<std::string>& wlst) const {
+  if (capsugs.empty())
+    return 0;
+  size_t n = 0;
+  for (const auto& w : wlst)
+    if (std::find(capsugs.begin(), capsugs.end(), w) != capsugs.end())
+      ++n;
+  return n;
+}
+
+void SuggestMgr::trim_capsugs(std::vector<std::string>& slst) {
+  for (size_t i = slst.size(); i > 0 && slst.size() > maxSug; --i) {
+    if (std::find(capsugs.begin(), capsugs.end(), slst[i - 1]) != capsugs.end())
+      slst.erase(slst.begin() + (i - 1));
+  }
+  capsugs.clear();
 }
 
 /* generate suggestions for a misspelled word
@@ -253,7 +272,7 @@ bool SuggestMgr::suggest(std::vector<std::string>& slst,
       oldSug = slst.size();
 
     // suggestions for an uppercase word (html -> HTML)
-    if (slst.size() < maxSug) {
+    if (!full(slst)) {
       size_t i = slst.size();
       if (utf8)
         capchars_utf(slst, word_utf, cpdsuggest, info);
@@ -265,7 +284,7 @@ bool SuggestMgr::suggest(std::vector<std::string>& slst,
 
     // perhaps we broke a consistent alternation (e.g. vowel harmony):
     // linear-size candidate set, so it runs before the REP table
-    if ((slst.size() < maxSug) && (!cpdsuggest || (slst.size() < oldSug + maxcpdsugs))) {
+    if (!full(slst) && (!cpdsuggest || (slst.size() < oldSug + maxcpdsugs))) {
       size_t i = slst.size();
       cmapchars(slst, word, cpdsuggest, info, false);
       if (slst.size() > i)
@@ -275,16 +294,16 @@ bool SuggestMgr::suggest(std::vector<std::string>& slst,
     // a mistyped alternating unit plus the broken alternation after it:
     // a two-edit guess, so it does not count as a good suggestion; it runs
     // this early because the later stages often use up the time limit
-    if ((slst.size() < maxSug) && (!cpdsuggest || (slst.size() < oldSug + maxcpdsugs)))
+    if (!full(slst) && (!cpdsuggest || (slst.size() < oldSug + maxcpdsugs)))
       cmapchars(slst, word, cpdsuggest, info, true);
 
     // a vowel both lengthened (or shortened) and moved: another two-edit
     // guess, so it does not count as a good suggestion either
-    if ((slst.size() < maxSug) && !cpdsuggest && utf8)
+    if (!full(slst) && !cpdsuggest && utf8)
       vowelshift_utf(slst, word_utf, cpdsuggest, info);
 
     // perhaps we made a typical fault of spelling
-    if ((slst.size() < maxSug) && (!cpdsuggest || (slst.size() < oldSug + maxcpdsugs))) {
+    if (!full(slst) && (!cpdsuggest || (slst.size() < oldSug + maxcpdsugs))) {
       size_t i = slst.size();
       replchars(slst, word, cpdsuggest, info);
       if (slst.size() > i)
@@ -296,7 +315,7 @@ bool SuggestMgr::suggest(std::vector<std::string>& slst,
       return true;
 
     // perhaps we made chose the wrong char from a related set
-    if ((slst.size() < maxSug) &&
+    if (!full(slst) &&
         (!cpdsuggest || (slst.size() < oldSug + maxcpdsugs))) {
       mapchars(slst, word, cpdsuggest, info);
     }
@@ -310,7 +329,7 @@ bool SuggestMgr::suggest(std::vector<std::string>& slst,
       nocompoundtwowords = 1;
 
     // did we swap the order of chars by mistake
-    if ((slst.size() < maxSug) && (!cpdsuggest || (slst.size() < oldSug + maxcpdsugs))) {
+    if (!full(slst) && (!cpdsuggest || (slst.size() < oldSug + maxcpdsugs))) {
       if (utf8)
         swapchar_utf(slst, word_utf, cpdsuggest, info);
       else
@@ -322,7 +341,7 @@ bool SuggestMgr::suggest(std::vector<std::string>& slst,
       return true;
 
     // did we swap the order of non adjacent chars by mistake
-    if ((slst.size() < maxSug) && (!cpdsuggest || (slst.size() < oldSug + maxcpdsugs))) {
+    if (!full(slst) && (!cpdsuggest || (slst.size() < oldSug + maxcpdsugs))) {
       if (utf8)
         longswapchar_utf(slst, word_utf, cpdsuggest, info);
       else
@@ -334,7 +353,7 @@ bool SuggestMgr::suggest(std::vector<std::string>& slst,
       return true;
 
     // did we just hit the wrong key in place of a good char (case and keyboard)
-    if ((slst.size() < maxSug) && (!cpdsuggest || (slst.size() < oldSug + maxcpdsugs))) {
+    if (!full(slst) && (!cpdsuggest || (slst.size() < oldSug + maxcpdsugs))) {
       if (utf8)
         badcharkey_utf(slst, word_utf, cpdsuggest, info);
       else
@@ -346,7 +365,7 @@ bool SuggestMgr::suggest(std::vector<std::string>& slst,
       return true;
 
     // did we add a char that should not be there
-    if ((slst.size() < maxSug) && (!cpdsuggest || (slst.size() < oldSug + maxcpdsugs))) {
+    if (!full(slst) && (!cpdsuggest || (slst.size() < oldSug + maxcpdsugs))) {
       if (utf8)
         extrachar_utf(slst, word_utf, cpdsuggest, info);
       else
@@ -358,7 +377,7 @@ bool SuggestMgr::suggest(std::vector<std::string>& slst,
       return true;
 
     // did we forgot a char
-    if ((slst.size() < maxSug) && (!cpdsuggest || (slst.size() < oldSug + maxcpdsugs))) {
+    if (!full(slst) && (!cpdsuggest || (slst.size() < oldSug + maxcpdsugs))) {
       if (utf8)
         forgotchar_utf(slst, word_utf, cpdsuggest, info);
       else
@@ -370,7 +389,7 @@ bool SuggestMgr::suggest(std::vector<std::string>& slst,
       return true;
 
     // did we move a char
-    if ((slst.size() < maxSug) && (!cpdsuggest || (slst.size() < oldSug + maxcpdsugs))) {
+    if (!full(slst) && (!cpdsuggest || (slst.size() < oldSug + maxcpdsugs))) {
       if (utf8)
         movechar_utf(slst, word_utf, cpdsuggest, info);
       else
@@ -382,7 +401,7 @@ bool SuggestMgr::suggest(std::vector<std::string>& slst,
       return true;
 
     // did we just hit the wrong key in place of a good char
-    if ((slst.size() < maxSug) && (!cpdsuggest || (slst.size() < oldSug + maxcpdsugs))) {
+    if (!full(slst) && (!cpdsuggest || (slst.size() < oldSug + maxcpdsugs))) {
       if (utf8)
         badchar_utf(slst, word_utf, cpdsuggest, info);
       else
@@ -394,7 +413,7 @@ bool SuggestMgr::suggest(std::vector<std::string>& slst,
       return true;
 
     // did we double two characters
-    if ((slst.size() < maxSug) && (!cpdsuggest || (slst.size() < oldSug + maxcpdsugs))) {
+    if (!full(slst) && (!cpdsuggest || (slst.size() < oldSug + maxcpdsugs))) {
       if (utf8)
         doubletwochars_utf(slst, word_utf, cpdsuggest, info);
       else
@@ -555,7 +574,7 @@ int SuggestMgr::cmapchars(std::vector<std::string>& wlst,
   clock_t timelimit = clock();
   int timer = MINTIMER;
   std::unordered_set<std::string> tried;
-  for (size_t i = 0; i < cands.size() && wlst.size() < maxSug; ++i) {
+  for (size_t i = 0; i < cands.size() && !full(wlst); ++i) {
     if (!tried.insert(cands[i].word).second)
       continue;  // duplicate candidate
     testsug(wlst, cands[i].word, cpdsuggest, &timer, &timelimit, info);
@@ -608,7 +627,7 @@ int SuggestMgr::vowelshift_utf(std::vector<std::string>& wlst,
   clock_t timelimit = clock();
   int timer = MINTIMER;
   std::unordered_set<std::string> tried;
-  for (size_t i = 0; i < cands.size() && wlst.size() < maxSug; ++i) {
+  for (size_t i = 0; i < cands.size() && !full(wlst); ++i) {
     if (!tried.insert(cands[i]).second)
       continue;  // duplicate candidate
     testsug(wlst, cands[i], cpdsuggest, &timer, &timelimit, info);
@@ -651,7 +670,7 @@ int SuggestMgr::map_related(const std::string& word,
   if (word.size() == wn) {
     const int cwrd = std::find(wlst.begin(), wlst.end(), candidate) != wlst.end() ? 0 : 1;
     if ((cwrd) && checkword(candidate, cpdsuggest, timer, timelimit)) {
-      if (wlst.size() < maxSug) {
+      if (!full(wlst)) {
         wlst.push_back(candidate);
       }
     }
@@ -1088,7 +1107,7 @@ bool SuggestMgr::twowords(std::vector<std::string>& wlst,
       }
     }
 
-    if (wlst.size() < maxSug && !nosplitsugs && !good) {
+    if (!full(wlst) && !nosplitsugs && !good) {
       *p = '\0';
       int c1 = checkword(candidate, cpdsuggest, NULL, NULL);
       if (c1) {
@@ -1107,7 +1126,7 @@ bool SuggestMgr::twowords(std::vector<std::string>& wlst,
 
           cwrd = std::find(wlst.begin(), wlst.end(), candidate) != wlst.end() ? 0 : 1;
 
-          if (cwrd && (wlst.size() < maxSug))
+          if (cwrd && !full(wlst))
               wlst.emplace_back(candidate);
 
           // add two word suggestion with dash, depending on the language
@@ -1122,7 +1141,7 @@ bool SuggestMgr::twowords(std::vector<std::string>& wlst,
               }
             }
 
-            if ((wlst.size() < maxSug) && cwrd)
+            if (!full(wlst) && cwrd)
               wlst.emplace_back(candidate);
           }
         }
@@ -1808,7 +1827,7 @@ void SuggestMgr::ngsuggest(std::vector<std::string>& wlst,
   int same = 0;
   for (int i = 0; i < MAX_GUESS; i++) {
     if (guess[i]) {
-      if ((wlst.size() < oldns + maxngramsugs) && (wlst.size() < maxSug) &&
+      if ((wlst.size() < oldns + maxngramsugs) && !full(wlst) &&
           (!same || (gscore[i] > 1000))) {
         int unique = 1;
         // leave only excellent suggestions, if exists
@@ -1854,7 +1873,7 @@ void SuggestMgr::ngsuggest(std::vector<std::string>& wlst,
   if (ph)
     for (auto& i : rootsphon) {
       if (i) {
-        if ((wlst.size() < oldns + MAXPHONSUGS) && (wlst.size() < maxSug)) {
+        if ((wlst.size() < oldns + MAXPHONSUGS) && !full(wlst)) {
           int unique = 1;
           for (auto& j : wlst) {
             // don't suggest previous suggestions or a previous suggestion with
