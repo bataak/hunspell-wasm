@@ -111,6 +111,13 @@ class SuggestMgr {
   int maxcpdsugs;
   int complexprefixes;
   bool capretry = false;
+  // capitalized suggestions of capretry: kept in place, but not counted
+  // against maxSug, so they never take the room of other suggestions
+  std::vector<std::string> capsugs;
+  size_t held(const std::vector<std::string>& wlst) const;
+  bool full(const std::vector<std::string>& wlst) const {
+    return wlst.size() >= maxSug + held(wlst);
+  }
 
  public:
   SuggestMgr(const std::string& tryme, unsigned int maxn, AffixMgr* aptr);
@@ -118,7 +125,12 @@ class SuggestMgr {
   void set_vowels(const std::vector<unsigned short>& vowels);
   // a lowercase word: also accept candidates of capitalized-only roots,
   // suggested with an initial capital (цельсын -> Цельсийн)
-  void set_capretry(bool on) { capretry = on && utf8; }
+  void set_capretry(bool on) {
+    capretry = on && utf8;
+    capsugs.clear();
+  }
+  // drop the last capitalized suggestions while the list exceeds maxSug
+  void trim_capsugs(std::vector<std::string>& slst);
   SuggestMgr(const SuggestMgr&) = delete;
   SuggestMgr& operator=(const SuggestMgr&) = delete;
   ~SuggestMgr();
